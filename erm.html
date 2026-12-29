@@ -73,6 +73,11 @@ footer{background:var(--em);color:#fff;text-align:center;padding:14px}
 </nav>
 
 <main>
+  <section id="kotakBaru" hidden>
+    <h2>Data yang baru dikirim</h2>
+    <div class="wrap"><table id="tBaru"><thead><tr><th>No</th><th>Hari Tanggal</th><th>Nama</th><th>Alamat</th><th>No Telp</th><th>Pekerjaan</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    <p><button id="bersih">Bersihkan layar</button></p>
+  </section>
   <h2>Data pasien</h2>
   <p id="info">Login admin melalui menu ☰ untuk melihat data pasien. Pasien baru dapat mendaftar lewat tombol INPUT ERM.</p>
   <div id="data" hidden>
@@ -169,7 +174,7 @@ $('#fLogin').onsubmit=e=>{e.preventDefault();const f=e.target;aman(async()=>{
 
 /* daftar pasien */
 async function muat(){if(!token)return;const d=await api('list');if(token){data=d;gambar()}}
-setInterval(()=>{if(token&&!document.hidden&&!$('dialog[open]'))muat().catch(()=>{})},15000);
+setInterval(()=>{if(token&&!document.hidden&&!$('dialog[open]'))muat().catch(()=>{})},5000);
 function gambar(){
   const q=$('#cari').value.toLowerCase(), body=$('#list tbody');body.replaceChildren();
   data.filter(p=>[p.nama,p.alamat,p.telp].join(' ').toLowerCase().includes(q)).forEach((p,i)=>{
@@ -190,10 +195,32 @@ function form(p){
   $('#judulInput').textContent=p?'EDIT DATA ERM':'INPUT DATA ERM';$('#dInput').showModal();
 }
 $('#inputErm').onclick=()=>form();
-$('#fInput').onsubmit=e=>{e.preventDefault();aman(async()=>{
-  await api(editId?'edit':'add',{id:editId,data:Object.fromEntries(new FormData(e.target))});
-  $('#dInput').close();pesan('Data tersimpan');await muat();
-},e.submitter)};
+let baru = [];
+function gambarBaru(){
+  const body=$('#tBaru tbody');body.replaceChildren();
+  baru.forEach((p,i)=>{const tr=body.insertRow();
+    [i+1,tgl(p.waktu),p.nama,p.alamat,p.telp,p.kerja,p.status].forEach(v=>tr.insertCell().textContent=v)});
+  $('#kotakBaru').hidden=!baru.length;
+}
+$('#bersih').onclick=()=>{baru=baru.filter(p=>p.status==='Mengirim…');gambarBaru()};
+$('#fInput').onsubmit=async e=>{e.preventDefault();
+  const tombol=e.submitter, isi=Object.fromEntries(new FormData(e.target)), id=editId;
+  const p=id?null:{...isi,waktu:Date.now(),status:'Mengirim…'};
+  tombol.disabled=true;$('#dInput').close();
+  if(p){baru.push(p);gambarBaru();$('#kotakBaru').scrollIntoView({behavior:'smooth'})}
+  try{
+    await api(id?'edit':'add',{id,data:isi});
+    if(p)p.status='Tersimpan ✓';
+    pesan('Data tersimpan');
+    muat().catch(()=>{});
+  }catch(err){
+    if(p)baru.splice(baru.indexOf(p),1);
+    pesan('Gagal: '+err.message);
+    editId=id;['nama','alamat','telp','kerja'].forEach(k=>$('#fInput')[k].value=isi[k]);
+    if(!$('dialog[open]'))$('#dInput').showModal();
+  }
+  gambarBaru();tombol.disabled=false;
+};
 
 /* format ERM */
 const ID=[['nama','Nama'],['nik','NIK'],['alamat','Alamat'],['telp','No Telp'],['kerja','Pekerjaan']];
