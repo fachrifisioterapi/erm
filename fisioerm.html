@@ -77,12 +77,13 @@ footer{background:var(--em);color:#fff;text-align:center;padding:14px}
 <main>
   <section id="kotakBaru" hidden>
     <h2>Elektronik Rekam Medis Pasien</h2>
-    <div class="wrap"><table id="tBaru"><thead><tr><th>No</th><th>Hari Tanggal</th><th>Nama</th><th>Alamat</th><th>No Telp</th><th>Pekerjaan</th><th>ERM</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    <label>Cari ERM<input id="cariPublik" type="search" placeholder="Ketik No ERM"></label>
+    <div class="wrap"><table id="tBaru"><thead><tr><th>No ERM</th><th>Hari Tanggal</th><th>Nama</th><th>Alamat</th><th>No Telp</th><th>Pekerjaan</th><th>ERM</th><th>Status</th></tr></thead><tbody></tbody></table></div>
       </section>
   <div id="data" hidden>
     <h2>Elektronik Rekam Medis Pasien</h2>
-    <label>Cari nama, alamat, atau telepon<input id="cari"></label>
-    <div class="wrap"><table id="list"><thead><tr><th>No</th><th>Hari Tanggal</th><th>Nama</th><th>Alamat</th><th>No Telp</th><th>Pekerjaan</th><th>ERM</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+    <label>Cari ERM<input id="cari" type="search" placeholder="Ketik No ERM atau Nama Pasien"></label>
+    <div class="wrap"><table id="list"><thead><tr><th>No ERM</th><th>Hari Tanggal</th><th>Nama</th><th>Alamat</th><th>No Telp</th><th>Pekerjaan</th><th>ERM</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
   </div>
 </main>
 <footer id="foot"></footer>
@@ -178,17 +179,17 @@ $('#fLogin').onsubmit=e=>{e.preventDefault();const f=e.target;aman(async()=>{
 async function muat(){if(!token)return;const d=await api('list');if(token){data=d;gambar()}}
 setInterval(()=>{if(!document.hidden&&!$('dialog[open]'))(token?muat():muatPublik()).catch(()=>{})},5000);
 function gambar(){
-  const q=$('#cari').value.toLowerCase(), body=$('#list tbody');body.replaceChildren();
-  data.filter(p=>[p.nama,p.alamat,p.telp].join(' ').toLowerCase().includes(q)).forEach((p,i)=>{
+  const q=$('#cari').value, body=$('#list tbody');body.replaceChildren();
+  data.filter(p=>cocok(q,noErm(data,p.id),p.nama)).forEach(p=>{
     const tr=body.insertRow();
-    [i+1,tgl(p.waktu),p.nama,p.alamat,p.telp,p.kerja].forEach(v=>tr.insertCell().textContent=v);
+    [noErm(data,p.id),tgl(p.waktu),p.nama,p.alamat,p.telp,p.kerja].forEach(v=>tr.insertCell().textContent=v);
     tr.insertCell().append(link(()=>bukaErm(p)));
     tr.insertCell().append(
       el('button','Lihat',()=>aman(()=>bukaErm(p))),
       el('button','Edit',()=>form(p)),
       el('button','Hapus',()=>{if(confirm('Hapus '+p.nama+' beserta seluruh rekam medisnya?'))aman(async()=>{await api('delete',{id:p.id});await muat()})}));
   });
-  if(!body.rows.length){const c=body.insertRow().insertCell();c.colSpan=8;c.textContent='Belum ada data. Tekan INPUT ERM untuk menambah pasien.'}
+  if(!body.rows.length){const c=body.insertRow().insertCell();c.colSpan=8;c.textContent=data.length?'Data tidak ditemukan.':'Belum ada data. Tekan INPUT ERM untuk menambah pasien.'}
 }
 $('#cari').oninput=gambar;
 function form(p){
@@ -208,12 +209,17 @@ async function bukaBaru(p){
   await bukaErm(r);
 }
 async function muatPublik(){publik=await api('publik');gambarBaru()}
+const noErm=(daftar,id)=>{const i=daftar.findIndex(x=>x.id===id);return i<0?'…':String(i+1).padStart(5,'0')};
+function cocok(q,no,nama){q=q.trim().toLowerCase();
+  return !q||(/^\d+$/.test(q)?Number(no)===Number(q):String(nama).toLowerCase().includes(q))}
 function gambarBaru(){
   const body=$('#tBaru tbody');body.replaceChildren();
-  const semua=publik.filter(x=>!baru.some(b=>b.id===x.id)).concat(baru);
-  semua.forEach((p,i)=>{const tr=body.insertRow();
-    [i+1,tgl(p.waktu),p.nama,p.alamat,p.telp,p.kerja].forEach(v=>tr.insertCell().textContent=v);
+  const semua=publik.map(x=>baru.find(b=>b.id===x.id)||x).concat(baru.filter(b=>!publik.some(x=>x.id===b.id)));
+  semua.filter(p=>cocok($('#cariPublik').value,noErm(publik,p.id),p.nama)).forEach(p=>{const tr=body.insertRow();
+    [noErm(publik,p.id),tgl(p.waktu),p.nama,p.alamat,p.telp,p.kerja].forEach(v=>tr.insertCell().textContent=v);
     tr.insertCell().append(link(()=>bukaBaru(p)));tr.insertCell().textContent=p.status||'Tersimpan ✓'});
+  $('#cariPublik').oninput=gambarBaru;
+  if(semua.length&&!body.rows.length){const c=body.insertRow().insertCell();c.colSpan=8;c.textContent='Data tidak ditemukan.'}
   $('#kotakBaru').hidden=!!token||!semua.length;
 }
 $('#fInput').onsubmit=async e=>{e.preventDefault();
@@ -225,7 +231,7 @@ $('#fInput').onsubmit=async e=>{e.preventDefault();
     const hasil=await api(id?'edit':'add',{id,data:isi});
     if(p){p.id=hasil;p.status='Tersimpan ✓'}
     pesan('Data tersimpan');
-    muat().catch(()=>{});
+    (token?muat():muatPublik()).catch(()=>{});
   }catch(err){
     if(p)baru.splice(baru.indexOf(p),1);
     pesan('Gagal: '+err.message);
@@ -237,6 +243,7 @@ $('#fInput').onsubmit=async e=>{e.preventDefault();
 
 /* format ERM */
 const ID=[['nama','Nama'],['nik','NIK'],['alamat','Alamat'],['telp','No Telp'],['kerja','Pekerjaan']];
+const iNo=el('input');iNo.name='noerm';iNo.readOnly=true;$('#fErm').append(el('span','No ERM :'),iNo);
 ID.forEach(([k,n])=>{const i=el('input');i.name=k;i.placeholder='……………………………………'+(k==='nik'?' (Tidak wajib diisi)':'');$('#fErm').append(el('span',n+' :'),i)});
 $('#fErm').onsubmit=e=>e.preventDefault();
 $('#dErm').oninput=()=>kotor=true;
@@ -284,6 +291,7 @@ function baris(r={}, pos=-1){
 async function bukaErm(p){
   const d=await api('get',{id:p.id});idErm=p.id;
   ID.forEach(([k])=>$('#fErm')[k].value=p[k]||'');
+  iNo.value=noErm(data,p.id);
   lebar=d.lebar||[...LEBAR];kolom();$('#tErm tbody').replaceChildren();
   (d.rows.length?d.rows:[{},{},{}]).forEach(r=>baris(r));
   kotor=false;$('#dErm').showModal();
@@ -302,7 +310,7 @@ $('#pdf').onclick=()=>{try{
   ['Praktik Mandiri','FACHRI FISIOTERAPI','(M. Zulkifli Fachriyan, S. Tr. Kes., F.tr., M. Kes)','Jl. Kaliurang III C15 Tembokrejo Pasuruan','WhatsApp 085606058061'].forEach((t,i)=>{
     doc.setFont('helvetica',i===1?'bold':'normal').setFontSize(i===1?15:10).text(t,105,14+i*6,{align:'center'})});
   doc.setLineWidth(.8).line(12,42,198,42);doc.setLineWidth(.2).line(12,43.5,198,43.5);
-  doc.autoTable({startY:47,theme:'plain',margin:{left:12,right:12},styles:{cellPadding:1},columnStyles:{0:{cellWidth:28}},body:ID.map(([k,n])=>[n,': '+(d[k]||'-')])});
+  doc.autoTable({startY:47,theme:'plain',margin:{left:12,right:12},styles:{cellPadding:1},columnStyles:{0:{cellWidth:28}},body:[['No ERM',': '+iNo.value],...ID.map(([k,n])=>[n,': '+(d[k]||'-')])]});
   const total=lebar.reduce((a,b)=>a+b);
   doc.autoTable({startY:doc.lastAutoTable.finalY+6,theme:'grid',margin:{left:12,right:12},head:[KOL],
     body:rows.map(r=>[r.t,r.a,r.tr,'']),rowPageBreak:'avoid',
